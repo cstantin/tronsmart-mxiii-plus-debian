@@ -1,0 +1,69 @@
+name: Build Debian for Tronsmart MXIII Plus
+
+on:
+  workflow_dispatch:
+    inputs:
+      debian_suite:
+        description: Debian suite
+        required: true
+        default: trixie
+        type: choice
+        options: [trixie, bookworm]
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/**"
+      - "config/**"
+      - "scripts/**"
+      - "README.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mxiii-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      ARCH: arm
+      CROSS_COMPILE: arm-linux-gnueabihf-
+      KERNEL_REF: v6.12
+      DEBIAN_SUITE: ${{ inputs.debian_suite || 'trixie' }}
+      ROOTFS: ${{ github.workspace }}/work/rootfs
+      OUT: ${{ github.workspace }}/out
+
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ca-certificates cpio \
+            debootstrap device-tree-compiler dosfstools \
+            flex gcc-arm-linux-gnueabihf git kmod libssl-dev \
+            parted qemu-user-static rsync u-boot-tools \
+            wget xz-utils zstd
+          mkdir -p "$OUT" "$ROOTFS"
+
+      - name: Build mainline kernel and MXIII Plus DTB
+        run: sudo -E bash scripts/build-kernel.sh
+
+      - name: Build Debian ARMHF root filesystem
+        run: sudo -E bash scripts/build-rootfs.sh
+
+      - name: Assemble deliverables
+        run: sudo -E bash scripts/package.sh
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: tronsmart-mxiii-debian-${{ env.DEBIAN_SUITE }}-${{ github.run_number }}
+          path: out/release/
+          if-no-files-found: error
+          retention-days: 30
