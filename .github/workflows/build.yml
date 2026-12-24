@@ -63,6 +63,9 @@ jobs:
       - name: Assemble deliverables
         run: sudo -E bash scripts/package.sh
 
+      - name: Fix artifact permissions
+        run: sudo chown -R "$(id -u):$(id -g)" out/release
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:

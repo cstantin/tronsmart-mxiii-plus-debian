@@ -30,5 +30,8 @@ make -j"$(nproc)" ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" zImage dtbs module
 install -D arch/arm/boot/zImage "$OUT/kernel/zImage"
 install -D arch/arm/boot/dts/amlogic/meson8m2-mxiii-plus.dtb "$OUT/kernel/meson8m2-mxiii-plus.dtb"
 make ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" INSTALL_MOD_PATH="$OUT/modules" modules_install
+find "$OUT/modules/lib/modules" -type l \
+  \( -name build -o -name source \) -delete
+
 cp .config "$OUT/kernel/kernel.config"
 git rev-parse HEAD > "$OUT/kernel/kernel.commit"
