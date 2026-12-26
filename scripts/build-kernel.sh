@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 
 : "${OUT:?OUT is required}"
-: "${KERNEL_REF:=v6.12}"
+: "${KERNEL_REF:=v7.3.11}"
 : "${CROSS_COMPILE:=arm-linux-gnueabihf-}"
 : "${ARCH:=arm}"
 WORK="${GITHUB_WORKSPACE:-$PWD}/work"

@@ -36,7 +36,7 @@ jobs:
     env:
       ARCH: arm
       CROSS_COMPILE: arm-linux-gnueabihf-
-      KERNEL_REF: v6.12
+      KERNEL_REF: v7.3.11
       DEBIAN_SUITE: ${{ inputs.debian_suite || 'trixie' }}
       SD_IMAGE_SIZE_GIB: ${{ inputs.sd_image_size_gib || '4' }}
       ROOTFS: ${{ github.workspace }}/work/rootfs
@@ -65,10 +65,24 @@ jobs:
         run: sudo -E bash scripts/package.sh
       - name: Fix artifact permissions
         run: sudo chown -R "$(id -u):$(id -g)" out/release
+      - name: Detect kernel and Debian versions
+        run: |
+          KERNEL_VERSION="$(find out/modules/lib/modules -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -V | tail -n1)"
+          DEBIAN_VERSION="$(tr -d '[:space:]' < "$ROOTFS/etc/debian_version")"
+
+          test -n "$KERNEL_VERSION"
+          test -n "$DEBIAN_VERSION"
+
+          echo "KERNEL_VERSION=$KERNEL_VERSION" >> "$GITHUB_ENV"
+          echo "DEBIAN_VERSION=$DEBIAN_VERSION" >> "$GITHUB_ENV"
+
+          echo "Kernel: $KERNEL_VERSION"
+          echo "Debian: $DEBIAN_VERSION"
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: tronsmart-mxiii-debian-${{ env.DEBIAN_SUITE }}-${{ github.run_number }}
+          name: tronsmart-mxiii-kernel-${{ env.KERNEL_VERSION }}-debian-${{ env.DEBIAN_VERSION }}-${{ github.run_number }}
           path: out/release/
           if-no-files-found: error
           retention-days: 30
