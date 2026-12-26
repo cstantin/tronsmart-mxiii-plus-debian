@@ -22,7 +22,6 @@ on:
       - "config/**"
       - "scripts/**"
       - "README.md"
-
 permissions:
   contents: read
 
@@ -42,14 +41,12 @@ jobs:
       SD_IMAGE_SIZE_GIB: ${{ inputs.sd_image_size_gib || '4' }}
       ROOTFS: ${{ github.workspace }}/work/rootfs
       OUT: ${{ github.workspace }}/out
-
     steps:
       - name: Checkout project
         uses: actions/checkout@v6
         with:
           ref: main
           fetch-depth: 0
-
       - name: Install build dependencies
         run: |
           sudo apt-get update
@@ -60,19 +57,14 @@ jobs:
             parted qemu-user-static rsync u-boot-tools util-linux \
             wget xz-utils zstd
           mkdir -p "$OUT" "$ROOTFS"
-
       - name: Build mainline kernel and MXIII Plus DTB
         run: sudo -E bash scripts/build-kernel.sh
-
       - name: Build Debian ARMHF root filesystem
         run: sudo -E bash scripts/build-rootfs.sh
-
       - name: Assemble release bundle and bootable SD image
         run: sudo -E bash scripts/package.sh
-
       - name: Fix artifact permissions
         run: sudo chown -R "$(id -u):$(id -g)" out/release
-
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
