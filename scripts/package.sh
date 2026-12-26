@@ -47,7 +47,8 @@ Root filesystem:
 - Debian suite: ${DEBIAN_SUITE}
 - Architecture: armhf
 - Hostname: tronsmart-mxiii
-- SSH service enabled; user/password setup is still required.
+- SSH service enabled.
+- Default SSH user: user (member of sudo); change the initial password after first login.
 EOF_NOTES
 bash scripts/create-sd-image.sh
 (
