@@ -9,7 +9,6 @@ set -Eeuo pipefail
 WORK="${GITHUB_WORKSPACE:-$PWD}/work"
 SRC="$WORK/linux"
 mkdir -p "$WORK" "$OUT/kernel"
-
 if [[ ! -d "$SRC/.git" ]]; then
   git clone --depth 1 --branch "$KERNEL_REF" https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git "$SRC"
 else
@@ -22,16 +21,10 @@ make ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" multi_v7_defconfig
 scripts/kconfig/merge_config.sh -m .config "$GITHUB_WORKSPACE/config/kernel.fragment"
 make ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" olddefconfig
 
-# Fail early if the board DTB is absent from the selected kernel source.
 test -f arch/arm/boot/dts/amlogic/meson8m2-mxiii-plus.dts
-
 make -j"$(nproc)" ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" zImage dtbs modules
-
 install -D arch/arm/boot/zImage "$OUT/kernel/zImage"
 install -D arch/arm/boot/dts/amlogic/meson8m2-mxiii-plus.dtb "$OUT/kernel/meson8m2-mxiii-plus.dtb"
 make ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" INSTALL_MOD_PATH="$OUT/modules" modules_install
-find "$OUT/modules/lib/modules" -type l \
-  \( -name build -o -name source \) -delete
-
 cp .config "$OUT/kernel/kernel.config"
 git rev-parse HEAD > "$OUT/kernel/kernel.commit"

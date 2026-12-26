@@ -2,3 +2,4 @@ work/
 out/
 *.img
 *.img.xz
+*.img.xz.sha256
