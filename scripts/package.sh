@@ -8,6 +8,11 @@ set -Eeuo pipefail
 REL="$OUT/release"
 mkdir -p "$REL/boot" "$REL/modules"
 mkdir -p "$ROOTFS/lib"
+
+# Remove kernel build/source references before packaging.
+find "$OUT/modules/lib/modules" \
+  \( -name build -o -name source \) -exec rm -rf -- {} +
+
 cp -a "$OUT/modules/lib/modules" "$ROOTFS/lib/"
 cp "$OUT/kernel/zImage" "$REL/boot/"
 cp "$OUT/kernel/meson8m2-mxiii-plus.dtb" "$REL/boot/"

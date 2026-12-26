@@ -26,5 +26,18 @@ make -j"$(nproc)" ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" zImage dtbs module
 install -D arch/arm/boot/zImage "$OUT/kernel/zImage"
 install -D arch/arm/boot/dts/amlogic/meson8m2-mxiii-plus.dtb "$OUT/kernel/meson8m2-mxiii-plus.dtb"
 make ARCH="$ARCH" CROSS_COMPILE="$CROSS_COMPILE" INSTALL_MOD_PATH="$OUT/modules" modules_install
+
+# Remove kernel build/source references from the installed modules tree.
+# They are not required at runtime and may point to inaccessible build files.
+find "$OUT/modules/lib/modules" -mindepth 2 -maxdepth 2 \
+  \( -name build -o -name source \) -exec rm -rf -- {} +
+
+# Verify that no build/source references remain.
+if find "$OUT/modules/lib/modules" \
+  \( -name build -o -name source \) -print -quit | grep -q .; then
+    echo "ERROR: kernel build/source references remain in modules tree" >&2
+    exit 1
+fi
+
 cp .config "$OUT/kernel/kernel.config"
 git rev-parse HEAD > "$OUT/kernel/kernel.commit"
