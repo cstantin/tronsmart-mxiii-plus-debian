@@ -155,6 +155,10 @@ jobs:
 
           test -d out/release
 
+          # package.sh runs as root, restore runner ownership before writing.
+          sudo chown -R "$(id -u):$(id -g)" out/release
+          chmod -R u+rwX out/release
+
           echo "Build artifacts:"
           find out/release -maxdepth 2 -type f \
             -printf '%p (%s bytes)\n' | sort
