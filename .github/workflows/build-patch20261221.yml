@@ -1,0 +1,190 @@
+```yaml
+name: Build MXIII Plus Debian - patch20261221
+
+on:
+  workflow_dispatch:
+    inputs:
+      debian_suite:
+        description: Debian suite
+        required: true
+        default: trixie
+        type: choice
+        options:
+          - trixie
+          - bookworm
+      sd_image_size_gib:
+        description: SD image size in GiB
+        required: true
+        default: "4"
+        type: choice
+        options:
+          - "4"
+          - "8"
+          - "16"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mxiii-patch20261221-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build patched Linux 7.3.11
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+
+    if: github.ref == 'refs/heads/patch20261221'
+
+    env:
+      ARCH: arm
+      CROSS_COMPILE: arm-linux-gnueabihf-
+      KERNEL_REF: v7.3.11
+      DEBIAN_SUITE: ${{ inputs.debian_suite }}
+      SD_IMAGE_SIZE_GIB: ${{ inputs.sd_image_size_gib }}
+      ROOTFS: ${{ github.workspace }}/work/rootfs
+      OUT: ${{ github.workspace }}/out
+      GITHUB_WORKSPACE: ${{ github.workspace }}
+
+    steps:
+      - name: Checkout patch20261221 branch
+        uses: actions/checkout@v6
+        with:
+          ref: patch20261221
+          fetch-depth: 0
+
+      - name: Verify branch
+        run: |
+          test "$(git branch --show-current)" = "patch20261221"
+          echo "Branch: $(git branch --show-current)"
+          echo "Commit: $(git rev-parse HEAD)"
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc \
+            bison \
+            build-essential \
+            ca-certificates \
+            cpio \
+            debootstrap \
+            device-tree-compiler \
+            dosfstools \
+            e2fsprogs \
+            flex \
+            gcc-arm-linux-gnueabihf \
+            git \
+            kmod \
+            libssl-dev \
+            patch \
+            parted \
+            qemu-user-static \
+            rsync \
+            u-boot-tools \
+            util-linux \
+            wget \
+            xz-utils \
+            zstd
+
+          mkdir -p "$OUT" "$ROOTFS"
+
+      - name: Verify downstream patch and prebuilt DTB
+        run: |
+          set -Eeuo pipefail
+
+          PATCH_FILE="patches/linux-7.3.11/linux-7.3.10B.patch"
+          DTB_FILE="config/boot/dtb/meson8m2-mxiii-plus.dtb"
+
+          test -s "$PATCH_FILE" || {
+            echo "ERROR: Missing patch: $PATCH_FILE"
+            exit 1
+          }
+
+          test -s "$DTB_FILE" || {
+            echo "ERROR: Missing DTB: $DTB_FILE"
+            exit 1
+          }
+
+          echo "Patch SHA256:"
+          sha256sum "$PATCH_FILE"
+
+          echo "DTB SHA256:"
+          sha256sum "$DTB_FILE"
+
+          mkdir -p "$OUT/kernel"
+          sha256sum "$PATCH_FILE" > "$OUT/kernel/downstream-patch.sha256"
+          sha256sum "$DTB_FILE" > "$OUT/kernel/prebuilt-dtb.sha256"
+
+      - name: Build patched kernel and install prebuilt DTB
+        run: |
+          sudo -E bash scripts/build-kernel.sh
+
+      - name: Verify kernel build outputs
+        run: |
+          set -Eeuo pipefail
+
+          test -s "$OUT/kernel/zImage"
+          test -s "$OUT/kernel/meson8m2-mxiii-plus.dtb"
+          test -s "$OUT/kernel/kernel.config"
+          test -s "$OUT/kernel/kernel.commit"
+
+          echo "Kernel commit:"
+          cat "$OUT/kernel/kernel.commit"
+
+          echo "Kernel version:"
+          find "$OUT/modules/lib/modules" \
+            -mindepth 1 -maxdepth 1 -type d \
+            -printf '%f\n' | sort -V
+
+          echo "Kernel configuration:"
+          grep -E 'CONFIG_(DRM|DRM_MESON|MESON|PHY_MESON)' \
+            "$OUT/kernel/kernel.config" || true
+
+      - name: Build Debian root filesystem
+        run: |
+          sudo -E bash scripts/build-rootfs.sh
+
+      - name: Package kernel, rootfs and SD image
+        run: |
+          sudo -E bash scripts/package.sh
+
+      - name: Verify release bundle
+        run: |
+          set -Eeuo pipefail
+
+          test -d out/release
+
+          echo "Build artifacts:"
+          find out/release -maxdepth 2 -type f \
+            -printf '%p (%s bytes)\n' | sort
+
+          test -n "$(find out/release -type f -print -quit)"
+
+          {
+            echo "Branch: patch20261221"
+            echo "Commit: $(git rev-parse HEAD)"
+            echo "Kernel ref: $KERNEL_REF"
+            echo "Kernel commit: $(cat out/kernel/kernel.commit)"
+            echo "Debian suite: $DEBIAN_SUITE"
+            echo "SD image size: ${SD_IMAGE_SIZE_GIB} GiB"
+            echo "Patch SHA256:"
+            cat out/kernel/downstream-patch.sha256
+            echo "DTB SHA256:"
+            cat out/kernel/prebuilt-dtb.sha256
+          } > out/release/BUILD-INFO.txt
+
+      - name: Fix artifact permissions
+        if: always()
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" out || true
+
+      - name: Upload build artifacts
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mxiii-plus-patch20261221-linux-7.3.11-${{ github.run_number }}
+          path: out/release/
+          if-no-files-found: error
+          retention-days: 30
